@@ -25,9 +25,10 @@ svg text{fill:var(--mute);font-size:11px}
 .row input{min-width:0;width:100%;padding:7px 5px}.row button{padding:0}
 .head{font-weight:600;font-size:13px}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{border:1px solid var(--line);padding:6px;text-align:right}select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px}
-textarea,#url{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px}details{margin:12px 0}#rows{max-height:320px;overflow-y:auto}dialog{width:min(420px,92vw);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px}dialog::backdrop{background:#0008}.per{display:flex;gap:6px;align-items:center;margin-bottom:8px}.per select{flex:1;min-width:0}
+textarea,#url{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px}details{margin:12px 0}#rows{max-height:320px;overflow-y:auto}h2{border-bottom:3px solid var(--acc,var(--line));padding-bottom:4px}button[aria-pressed="true"]{background:var(--acc,var(--ink));border-color:var(--acc,var(--ink));color:var(--on,var(--bg))}select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px}dialog{width:min(420px,92vw);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px}dialog::backdrop{background:#0008}.per{display:flex;gap:6px;align-items:center;margin-bottom:8px}.per select{flex:1;min-width:0}
 </style></head><body><main>
 <h1>Price vs EPS</h1>
+<div class="bar"><label>Theme <select id="theme"><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Colour <select id="acc"><option value="">Default</option><option value="#2563eb">Blue</option><option value="#7c3aed">Purple</option><option value="#15803d">Green</option><option value="#be185d">Pink</option></select></label></div>
 <p>Enter the oldest entry first. Type EPS or P/E and the other fills itself.</p>
 <dialog id="ldlg" aria-labelledby="lh"><h2 id="lh">Load data</h2>
 <p><label>CSV or Excel file <input type="file" id="file" accept=".csv,.tsv,.xlsx,.xls"></label></p>
@@ -234,5 +235,12 @@ const showEntry=()=>{$('entry').hidden=!!S.hide;$('hide').textContent=S.hide?'Sh
 $('hide').onclick=()=>{S.hide=!S.hide;save();showEntry()};showEntry();
 $('gbar').onclick=()=>{S.gm='bar';save();gchart()};$('gline').onclick=()=>{S.gm='line';save();gchart()};
 $('flip').onchange=columns;$('mrep').onclick=()=>load(false);$('madd').onclick=()=>load(true);$('mno').onclick=()=>$('map').close();
+const root=document.documentElement,hostTheme=root.getAttribute('data-theme');
+function look(){
+ const t=S.theme||hostTheme;t?root.setAttribute('data-theme',t):root.removeAttribute('data-theme');
+ S.acc?(root.style.setProperty('--acc',S.acc),root.style.setProperty('--on','#fff')):(root.style.removeProperty('--acc'),root.style.removeProperty('--on'));
+}
+$('theme').value=S.theme||'';$('acc').value=S.acc||'';
+['theme','acc'].forEach(k=>$(k).onchange=()=>{S[k]=$(k).value;save();look()});look();
 rows();chart();
 </script></body></html>
