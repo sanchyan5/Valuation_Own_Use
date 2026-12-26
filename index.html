@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>sanchyan_sengupta_valuation_own</title>
+<meta name="claude:search" content="A one-page price versus earnings per share tracker. Type dates, prices and EPS or P/E, see both as line charts, rebased or on two axes, with a simple cheap or expensive reading.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light;--bg:#f3f6f4;--card:#fff;--ink:#132a24;--mute:#5b6f69;--line:#d3ded9;--p:#c2410c;--e:#0f766e}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1a17;--card:#172521;--ink:#e6efeb;--mute:#9bb0a9;--line:#2c403a;--p:#fb923c;--e:#2dd4bf}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1a17;--card:#172521;--ink:#e6efeb;--mute:#9bb0a9;--line:#2c403a;--p:#fb923c;--e:#2dd4bf}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:16px}h1{margin:0 0 4px;font-size:28px}
+p{margin:6px 0;color:var(--mute)}
+#signal{border-left:5px solid var(--e);background:var(--card);padding:10px 14px;margin:14px 0}
+#signal b{display:block;font-size:19px;color:var(--ink)}
+button,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px}
+button{cursor:pointer}button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:2px solid var(--e)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);border-radius:6px;touch-action:pan-y}
+svg text{fill:var(--mute);font-size:11px}
+.row{display:grid;grid-template-columns:1.2fr 1fr 1fr .8fr 34px;gap:5px;margin-bottom:5px}
+.row input{min-width:0;width:100%;padding:7px 5px}.row button{padding:0}
+.head{font-weight:600;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{border:1px solid var(--line);padding:6px;text-align:right}select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px}
+textarea,#url{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px}details{margin:12px 0}#rows{max-height:320px;overflow-y:auto}dialog{width:min(420px,92vw);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px}dialog::backdrop{background:#0008}.per{display:flex;gap:6px;align-items:center;margin-bottom:8px}.per select{flex:1;min-width:0}
+</style></head><body><main>
+<h1>Price vs EPS</h1>
+<p>Enter the oldest entry first. Type EPS or P/E and the other fills itself.</p>
+<dialog id="ldlg" aria-labelledby="lh"><h2 id="lh">Load data</h2>
+<p><label>CSV or Excel file <input type="file" id="file" accept=".csv,.tsv,.xlsx,.xls"></label></p>
+<p><textarea id="paste" rows="3" aria-label="Paste rows" placeholder="Paste rows copied from a spreadsheet"></textarea><button id="usep">Use pasted rows</button></p>
+<p><input id="url" aria-label="Google Sheets link" placeholder="Google Sheets link"><input id="rng" aria-label="Tab and range" placeholder="Tab and range, e.g. Sheet1!A1:D500 (optional)"><button id="usel">Load sheet</button></p>
+<p id="ierr" role="alert"></p><div class="bar"><button id="lclose">Close</button></div></dialog>
+<h2>Your data</h2>
+<div class="bar"><button id="lopen">Load data</button><button id="hide" aria-controls="entry">Hide data rows</button></div>
+<p><label>Each row is one <select id="per"><option value="1">year</option><option value="4">quarter</option><option value="12">month</option><option value="252">trading day</option></select></label></p>
+<div id="entry">
+<div class="row head"><span>Time</span><span>Price</span><span>EPS</span><span>P/E</span></div>
+<div id="rows"></div>
+<div class="bar"><button id="add">Add row</button><button id="sample">Load your 5 days</button><button id="clear">Clear all</button></div>
+</div>
+<p id="saved"></p>
+<h2>Price and EPS</h2>
+<div class="bar"><button id="m0">Rebased to 100</button><button id="m1">Actual values</button></div>
+<svg id="chart" viewBox="0 0 400 260" role="img" aria-label="Price and EPS line chart"></svg>
+<p id="read"></p>
+<h2>Periods</h2>
+<div class="bar"><button id="open">Set periods</button></div>
+<div id="signal" aria-live="polite"></div>
+<h2>EPS and price growth by period</h2>
+<div class="bar"><button id="gbar">Bars</button><button id="gline">Lines</button></div>
+<svg id="gsvg" viewBox="0 0 400 240" role="img" aria-label="EPS and price growth for each period"></svg>
+<div id="growth"></div>
+</main>
+<dialog id="map" aria-labelledby="mh"><h2 id="mh">Match your columns</h2>
+<p><label><span><input type="checkbox" id="flip"> Years run across the top (swap rows and columns)</span></label></p>
+<div id="cols"></div>
+<p><label>Rows to keep <select id="keep"><option value="all">Every row</option><option value="year">Last row of each year</option></select></label></p>
+<p><label>Each kept row is one <select id="mper"><option value="1">year</option><option value="4">quarter</option><option value="12">month</option><option value="252">trading day</option></select></label></p>
+<p id="info"></p><p id="merr" role="alert"></p>
+<div class="bar"><button id="mrep">Replace table</button><button id="madd">Add after</button><button id="mno">Cancel</button></div></dialog>
+<dialog id="dlg" aria-labelledby="dh"><h2 id="dh">Periods</h2><div id="plist"></div>
+<p id="perr" role="alert"></p>
+<div class="bar"><button id="padd">Add period</button><button id="psave">Save</button><button id="pcancel">Cancel</button></div></dialog>
+<script>
+const $=id=>document.getElementById(id),KEY='pve';
+const blank=()=>({t:'',p:'',e:'',pe:''});
+const sample=()=>[[15580.4,25.6],[15250.6,25.1],[15465.75,25.4],[15422.2,25.4],[14934.4,24.6]].map((a,i)=>({t:'Day '+(i+1),p:a[0],e:'',pe:a[1]}));
+let S={rows:sample(),mode:0};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.rows))S=s}catch(x){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));$('saved').textContent='Saved in this browser.'}catch(x){$('saved').textContent='This browser can’t save your data.'}}
+function data(){return S.rows.map((r,i)=>{const p=+r.p,e=r.src!=='pe'&&+r.e>0?+r.e:(+r.pe>0?p/+r.pe:0);return p>0&&e>0?{n:i+1,t:r.t||'#'+(i+1),p,e,pe:p/e}:null}).filter(Boolean)}
+const f=n=>n.toLocaleString('en-IN',{maximumFractionDigits:2});
+var PD=[];
+function gchart(){
+ const sv=$('gsvg'),line=S.gm==='line';$('gbar').setAttribute('aria-pressed',!line);$('gline').setAttribute('aria-pressed',line);
+ if(!PD.length){sv.innerHTML='<text x="200" y="120" text-anchor="middle">No complete periods yet</text>';return}
+ const v=PD.flatMap(x=>[x.e,x.p]),hi=Math.max(0,...v),lo=Math.min(0,...v),span=(hi-lo)||1,Y=n=>40+(hi-n)/span*150,W=340/PD.length,X=i=>40+W*(i+.5),bw=Math.min(28,W*.36);
+ let o='<text x="40" y="14" style="fill:var(--e)">● EPS</text><text x="380" y="14" text-anchor="end" style="fill:var(--p)">● Price</text>';
+ o+=`<line x1="40" x2="380" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mute)"/><text x="36" y="${Y(0)+4}" text-anchor="end">0%</text>`;
+ [['e','--e',-1],['p','--p',1]].forEach(([k,c,side])=>{
+  if(line)o+=`<polyline fill="none" stroke="var(${c})" stroke-width="2.5" points="${PD.map((x,i)=>X(i)+','+Y(x[k])).join(' ')}"/>`;
+  PD.forEach((x,i)=>{const n=x[k],cx=X(i)+(line?0:side*bw/2),y=Y(n);
+   o+=line?`<circle cx="${cx}" cy="${y}" r="4" fill="var(${c})"/>`:`<rect x="${cx-bw/2+1}" y="${Math.min(y,Y(0))}" width="${bw-2}" height="${Math.abs(y-Y(0))}" fill="var(${c})"/>`;
+   if(PD.length<=5)o+=`<text x="${cx}" y="${line?y+(x[k]>=x[k==='e'?'p':'e']?-8:15):n<0?y+12:y-4}" text-anchor="middle">${n.toFixed(1)}</text>`})});
+ const step=Math.ceil(PD.length/5);
+ PD.forEach((x,i)=>{if(i%step===0)o+=`<text x="${X(i)}" y="225" text-anchor="middle">${x.l}</text>`});
+ sv.innerHTML=o;
+}
+function signal(d){
+ const out=$('growth');PD=[];
+ if(d.length<2){$('signal').innerHTML='<b>Add at least 2 complete rows</b>';out.innerHTML='';return}
+ const per=+S.per||1,days=per==252,list=S.periods&&S.periods.length?S.periods:[[d[0].n,d[d.length-1].n]];
+ const pc=x=>(x>0?'+':'')+x.toFixed(1)+'%';
+ let g='',lastB=null,bad=0;
+ for(const [from,to] of list){
+  const a=d.find(x=>x.n===from),b=d.find(x=>x.n===to);
+  if(!a||!b||b.n<=a.n){bad=1;continue}
+  const yr=(b.n-a.n)/per,rate=(x,y)=>(days?y/x-1:Math.pow(y/x,1/yr)-1)*100;
+  const e=rate(a.e,b.e),pr=rate(a.p,b.p);lastB={a,b,e,p:pr,gap:e-pr};PD.push({l:esc(a.t)+' to '+esc(b.t),e,p:pr});
+  g+=`<tr><td>${esc(a.t)} to ${esc(b.t)}</td><td>${pc(e)}</td><td>${pc(pr)}</td><td>${pc(e-pr)}</td></tr>`;
+ }
+ const name=days?'growth':'CAGR';
+ out.innerHTML=`<table><tr><th>Period</th><th>EPS ${name}</th><th>Price ${name}</th><th>Gap</th></tr>${g}</table>`+(bad?'<p>Some periods were skipped. Open Set periods and check them.</p>':'');
+ if(!lastB){$('signal').innerHTML='<b>Set a period where the end comes after the start</b>';return}
+ const c=lastB,h=c.gap>.5?'EPS is growing faster than price':c.gap<-.5?'Price is growing faster than EPS':'Price and EPS are growing together';
+ const t=c.gap>.5?'Price has room to catch up.':c.gap<-.5?'Price has run ahead of earnings.':'No clear gap.';
+ $('signal').innerHTML=`<b>${h}</b>${esc(c.a.t)} to ${esc(c.b.t)}: EPS ${name} ${pc(c.e)}, price ${name} ${pc(c.p)}. ${t}`;
+}
+function chart(){
+ const d=data(),sv=$('chart'),m=S.mode;$('m0').setAttribute('aria-pressed',!m);$('m1').setAttribute('aria-pressed',!!m);
+ signal(d);gchart();$('read').textContent='';
+ if(d.length<2){sv.innerHTML='<text x="200" y="130" text-anchor="middle">The graph appears after 2 complete rows</text>';return}
+ const P=d.map(x=>m?x.p:x.p/d[0].p*100),E=d.map(x=>m?x.e:x.e/d[0].e*100);
+ const range=v=>{let lo=Math.min(...v),hi=Math.max(...v),pad=(hi-lo)*.1||1;return[lo-pad,hi+pad]};
+ const rp=range(m?P:P.concat(E)),re=m?range(E):rp;
+ const X=i=>52+i*296/(d.length-1),Y=(v,r)=>222-(v-r[0])/(r[1]-r[0])*194;
+ let o=`<text x="52" y="16" style="fill:var(--p)">● Price</text><text x="348" y="16" text-anchor="end" style="fill:var(--e)">● EPS</text>`;
+ for(let k=0;k<5;k++){const y=222-k*48.5,v=r=>f(+(r[0]+(r[1]-r[0])*k/4).toFixed(m?0:1));
+  o+=`<line x1="52" x2="348" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="48" y="${y+4}" text-anchor="end">${v(rp)}</text>`+(m?`<text x="352" y="${y+4}">${v(re)}</text>`:'')}
+ const path=(v,r,c)=>`<polyline fill="none" stroke="var(${c})" stroke-width="2.5" points="${v.map((n,i)=>X(i)+','+Y(n,r)).join(' ')}"/>`;
+ o+=path(P,rp,'--p')+path(E,re,'--e');
+ [0,d.length-1].forEach((i,k)=>o+=`<text x="${X(i)}" y="244" text-anchor="${k?'end':'start'}">${d[i].t.replace(/[<>&]/g,'')}</text>`);
+ sv.innerHTML=o;
+ const show=i=>$('read').textContent=`${d[i].t}: price ${f(d[i].p)}, EPS ${f(d[i].e)}, P/E ${d[i].pe.toFixed(2)}`;
+ sv.onpointermove=sv.onpointerdown=ev=>{const b=sv.getBoundingClientRect(),x=(ev.clientX-b.left)/b.width*400;show(Math.max(0,Math.min(d.length-1,Math.round((x-52)/296*(d.length-1)))))};
+ show(d.length-1);
+}
+function fill(r){
+ if(!r.src){if(+r.e>0)r.src='e';else if(+r.pe>0)r.src='pe';else return}
+ const to=r.src==='e'?'pe':'e';
+ r[to]=+r.p>0&&+r[r.src]>0?String(+(r.p/r[r.src]).toFixed(2)):'';
+}
+function rows(){
+ $('rows').textContent='';
+ S.rows.forEach((r,i)=>{fill(r);const row=document.createElement('div'),box={};row.className='row';
+  ['t','p','e','pe'].forEach((k,j)=>{const n=document.createElement('input');n.value=r[k];n.setAttribute('aria-label',['Time','Price','EPS','P/E'][j]+', row '+(i+1));
+   if(k!=='t'){n.type='number';n.step='any';n.inputMode='decimal'}
+   box[k]=n;n.oninput=()=>{r[k]=n.value;if(k==='e'||k==='pe')r.src=k;if(k!=='t'){fill(r);['e','pe'].forEach(x=>{if(x!==k)box[x].value=r[x]})}save();chart()};row.append(n)});
+  const x=document.createElement('button');x.textContent='✕';x.setAttribute('aria-label','Delete row '+(i+1));
+  x.onclick=()=>{S.rows.splice(i,1);save();rows();chart()};row.append(x);$('rows').append(row)});
+}
+const redo=()=>{save();rows();chart()};
+$('m0').onclick=()=>{S.mode=0;save();chart()};$('m1').onclick=()=>{S.mode=1;save();chart()};
+$('add').onclick=()=>{S.rows.push(blank());redo()};
+function twice(btn,label,fn){let armed=0;btn.onclick=()=>{if(armed){clearTimeout(armed);armed=0;btn.textContent=label;fn();return}btn.textContent='Tap again to replace data';armed=setTimeout(()=>{armed=0;btn.textContent=label},3000)}}
+twice($('clear'),'Clear all',()=>{S.rows=[blank(),blank()];redo()});
+twice($('sample'),'Load your 5 days',()=>{S.rows=sample();redo()});
+$('per').value=S.per||1;['per'].forEach(k=>$(k).oninput=()=>{S[k]=$(k).value;save();chart()});
+const esc=v=>String(v).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let draft=[];
+function plist(){
+ const d=data();$('plist').textContent='';
+ draft.forEach((pr,i)=>{const row=document.createElement('div');row.className='per';
+  [0,1].forEach(j=>{const sel=document.createElement('select');sel.setAttribute('aria-label',(j?'To':'From')+', period '+(i+1));
+   sel.innerHTML=d.map(x=>`<option value="${x.n}">${esc(x.t)}</option>`).join('');sel.value=pr[j];sel.onchange=()=>pr[j]=+sel.value;
+   row.append(sel);if(!j)row.append('to')});
+  const x=document.createElement('button');x.textContent='✕';x.setAttribute('aria-label','Delete period '+(i+1));x.onclick=()=>{draft.splice(i,1);plist()};row.append(x);$('plist').append(row)});
+}
+$('open').onclick=()=>{const d=data();if(d.length<2)return;draft=(S.periods&&S.periods.length?S.periods:[[d[0].n,d[d.length-1].n]]).map(x=>x.slice());$('perr').textContent='';plist();$('dlg').showModal()};
+$('padd').onclick=()=>{const d=data(),end=d[d.length-1].n,from=draft.length?draft[draft.length-1][1]:d[0].n;draft.push([from<end?from:d[0].n,end]);plist()};
+$('psave').onclick=()=>{if(draft.some(x=>x[1]<=x[0])){$('perr').textContent='Each period must end after it starts.';return}S.periods=draft;save();chart();$('dlg').close()};
+$('pcancel').onclick=()=>$('dlg').close();
+let grid=[];
+const NAMES=[['t','Time or date',/date|time|year|month|day|period/i],['p','Price',/price|close|value|index/i],['e','EPS',/eps|earning/i],['pe','P/E',/p\s*\/?\s*e\b|pe ratio/i]];
+const num=v=>{const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isFinite(n)?n:NaN};
+const MON='jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+function when(v){v=String(v).trim();let m;
+ const Y=y=>+y<100?2000+ +y:+y,M=x=>MON.indexOf(x.slice(0,3).toLowerCase())+1;
+ if(m=v.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/))return[+m[1],+m[2],+m[3]];
+ if(m=v.match(/^(\d{1,2})[-\/ ](\d{1,2})[-\/ ](\d{4}|\d{2})$/))return +m[2]>12?[Y(m[3]),+m[1],+m[2]]:[Y(m[3]),+m[2],+m[1]];
+ if(m=v.match(/^(\d{1,2})[- ]([a-z]{3,})[- ,]+(\d{4}|\d{2})$/i))return M(m[2])?[Y(m[3]),M(m[2]),+m[1]]:null;
+ if(m=v.match(/^([a-z]{3,})[- ']+(\d{4}|\d{2})$/i))return M(m[1])?[Y(m[2]),M(m[1]),1]:null;
+ if(m=v.match(/^(?:FY\s*)?((?:19|20)\d{2})$/i))return[+m[1],12,31];
+ return null}
+const table=()=>{if(!$('flip').checked)return grid;const w=Math.max(...grid.map(r=>r.length));return[...Array(w)].map((_,c)=>grid.map(r=>r[c]??''))};
+function columns(){
+ const g=table(),head=g[0]||[];$('cols').textContent='';
+ NAMES.forEach(([k,label,re])=>{const l=document.createElement('label'),sel=document.createElement('select');sel.id='c_'+k;l.textContent=label;
+  sel.innerHTML='<option value="-1">None</option>'+head.map((h,i)=>`<option value="${i}">${esc(String(h).slice(0,24)||'Column '+(i+1))}</option>`).join('');
+  sel.value=head.findIndex(h=>re.test(String(h)));l.append(sel);$('cols').append(l)});
+ $('info').textContent=`${g.length} lines found.`;$('merr').textContent='';
+}
+function open2(g){
+ grid=g.filter(r=>r.some(v=>String(v).trim()!==''));$('ierr').textContent='';
+ if(!grid.length){$('ierr').textContent='No rows found.';return}
+ $('ldlg').close();$('flip').checked=false;$('keep').value='all';$('mper').value=S.per||1;columns();$('map').showModal();
+}
+function picked(){
+ const c={};NAMES.forEach(([k])=>c[k]=+$('c_'+k).value);
+ if(c.p<0||(c.e<0&&c.pe<0))return{err:'Choose a Price column and an EPS or P/E column.'};
+ let out=table().map(r=>{const get=k=>c[k]<0?'':r[c[k]]??'',p=num(get('p')),e=num(get('e')),pe=num(get('pe'));
+  if(!(p>0&&(e>0||pe>0)))return null;
+  return{t:String(get('t')).trim(),p:String(p),e:e>0?String(e):'',pe:e>0?'':String(pe),src:e>0?'e':'pe',d:when(get('t'))}}).filter(Boolean);
+ if(!out.length)return{err:'No usable rows in those columns.'};
+ const dated=out.every(r=>r.d),key=r=>r.d[0]*1e4+r.d[1]*100+r.d[2];
+ if(dated)out.sort((a,b)=>key(a)-key(b));
+ if($('keep').value==='year'){if(!dated)return{err:'Keeping one row a year needs a readable date in every row.'};
+  const y=new Map();out.forEach(r=>y.set(r.d[0],r));out=[...y.values()]}
+ if(out.length>3000)return{err:`${out.length} rows is too many. Keep one row a year or load a shorter range.`};
+ out.forEach(r=>delete r.d);return{out}
+}
+function load(add){
+ const r=picked();if(r.err){$('merr').textContent=r.err;return}
+ const old=add?S.rows.filter(x=>x.t||x.p||x.e||x.pe):[];
+ if(old.length+r.out.length>3000){$('merr').textContent='That makes more than 3000 rows.';return}
+ S.rows=old.concat(r.out);S.per=$('mper').value;if(!add)S.periods=[];$('per').value=S.per;
+ $('map').close();redo();$('saved').textContent=`Loaded ${r.out.length} rows.`;
+}
+const iso=v=>v instanceof Date?new Date(+v+432e5).toISOString().slice(0,10):v;
+const book=wb=>XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''}).map(r=>r.map(iso));
+const text=t=>t.includes('\t')?t.split(/\r?\n/).map(l=>l.split('\t')):book(XLSX.read(t,{type:'string',raw:true}));
+$('file').onchange=async ev=>{const f0=ev.target.files[0];if(!f0)return;
+ try{open2(/\.(csv|tsv)$/i.test(f0.name)?text(await f0.text()):book(XLSX.read(await f0.arrayBuffer(),{type:'array',cellDates:true})))}
+ catch(x){$('ierr').textContent='Couldn’t read that file. Try saving it as CSV.'}ev.target.value=''};
+$('usep').onclick=()=>{try{open2(text($('paste').value.trim()))}catch(x){$('ierr').textContent='Couldn’t read the pasted rows.'}};
+$('usel').onclick=async()=>{
+ const id=($('url').value.match(/\/d\/([\w-]+)/)||[])[1];
+ if(!id){$('ierr').textContent='Paste the full Google Sheets link.';return}
+ $('ierr').textContent='Loading…';
+ try{const mcp=await(window.claude&&window.claude.use('mcp'));
+  if(!mcp){$('ierr').textContent='Google Sheets isn’t available in this view. Copy the rows and paste them above.';return}
+  let d=(await mcp.callTool('Google Sheets','get_values',{spreadsheetId:id,range:$('rng').value.trim()||'A1:Z5000'})).payload;
+  if(typeof d==='string')d=JSON.parse(d);
+  if(!d||!d.values){$('ierr').textContent='That range has no values.';return}
+  open2(d.values);
+ }catch(x){$('ierr').textContent='Couldn’t load the sheet ('+(x.code||x.message)+'). Check the link, range and Google Sheets connection.'}
+};
+$('lopen').onclick=()=>{$('ierr').textContent='';$('ldlg').showModal()};$('lclose').onclick=()=>$('ldlg').close();
+const showEntry=()=>{$('entry').hidden=!!S.hide;$('hide').textContent=S.hide?'Show data rows':'Hide data rows';$('hide').setAttribute('aria-expanded',!S.hide)};
+$('hide').onclick=()=>{S.hide=!S.hide;save();showEntry()};showEntry();
+$('gbar').onclick=()=>{S.gm='bar';save();gchart()};$('gline').onclick=()=>{S.gm='line';save();gchart()};
+$('flip').onchange=columns;$('mrep').onclick=()=>load(false);$('madd').onclick=()=>load(true);$('mno').onclick=()=>$('map').close();
+rows();chart();
+</script></body></html>
